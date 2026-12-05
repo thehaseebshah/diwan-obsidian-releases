@@ -1,0 +1,229 @@
+# 1.0
+
+Well then, everyone: it has been roughly a year since I declared the 0.25 beta. During that time, we have concentrated mainly on fixing defects and completing the features that the project needed.
+
+Version 1.0 has been in mind for some time. We have now brought together the work intended to make it possible: stronger CI, more detailed tests, an E2E runner suited to synchronisation, and testing tools for physical devices. These now form a coherent Kit rather than a collection of isolated pieces. With those foundations in place, it seems that the time has finally come to reshape the structure of this repository.
+
+None of this would have been possible without your issue reports, pull requests, sponsorship, and the support provided through OpenAI's Codex for Open Source. I would like to express my gratitude once again. As with every pull request contributed to the project, code produced with Codex and similar tools is reviewed and audited by me, vrtmrz. Anyone interested in how I manage that process can refer to my dotfiles.
+
+This will call for your help once again. I would be very grateful for your co-operation as we build a sounder foundation for the project and its future development.
+
+Earlier releases remain available in the 1.0 release history, the 1.0 preview history, the 0.25 release history, and the legacy release history.
+
+## Unreleased
+
+### Added
+
+- Rozgo converts date phrases typed after **@** into daily-note links in Obsidian. Try **@aglay mahine ka teesra jumma**,
+  **@next 4 Mondays**, or **@7 days before property due** with a date in the Note's **due** property. The standalone
+  date plug-in takes priority while it is enabled.
+- Added **Recently deleted** to find files and review saved revisions directly in Obsidian.
+- Added commands for publishing, site settings, and comment moderation that open the relevant Diwan web editor screen.
+
+### Changed
+
+- The plug-in appears as **Diwan** in Obsidian.
+- Diwan shows routine setup and transfer updates in the sync status or log.
+  Installed versions are available under **Review devices**.
+- Storage size alerts are opt-in. Diwan only checks at startup when you set a positive threshold.
+
+### Fixed
+
+- Cancelling Cloudflare R2 setup closes the dialogue.
+
+## 1.0.53
+
+30th November, 2026
+
+### Known issue
+
+- Files from outside the Vault can enter synchronisation ([#1390](https://github.com/vrtmrz/obsidian-livesync/issues/1390))
+    - When we edit a file from outside the Vault in Obsidian, LiveSync can save its contents as a `file:` record in the local database.
+    - **Workaround.** On each device, open **Selector** → **Normal Files** → **Non-Synchronising files**, add `^[Ff][Ii][Ll][Ee]:` as a separate pattern, and select **Apply**.
+    - This should exclude matching paths from new local database writes and normal Vault reflection on that device. Existing records remain in the database and may still be uploaded during later synchronisation.
+
+### Fixed
+
+- Choosing which filename to keep after a case-only rename conflict ([PR #1395](https://github.com/vrtmrz/obsidian-livesync/pull/1395), [#1378](https://github.com/vrtmrz/obsidian-livesync/issues/1378))
+    - The dialogue shows the recorded spelling beside each revision. Choose a revision to keep its filename and content together.
+    - When two text versions in the same folder have different content, select **Concat both as…** to choose the filename for the combined text.
+    - If the filename chosen with **Concat both as…** now points to a different file, both versions stay available for review.
+    - Automatic merges and **Concat both** keep the combined text in the original file when an earlier spelling now points to a different file. Both versions stay available if sync exclusions prevent saving.
+
+- Saving the selected CSS snippet in Customisation Sync ([PR #1394](https://github.com/vrtmrz/obsidian-livesync/pull/1394))
+    - **Use Local** and the other device's button save the selected version, including an empty snippet. **Cancel** keeps the file as it was.
+
+- Applying a theme or plug-in file set from one device ([PR #1394](https://github.com/vrtmrz/obsidian-livesync/pull/1394))
+    - Select the source device and choose **✓** to apply its saved set. This keeps files such as a plug-in's script and manifest from the same device. Binary files keep their original bytes, and files found only on the receiving device stay in place.
+    - Individual JSON settings, including a plug-in's `data.json`, can still be compared and merged.
+
+- Fly.io deployment continues when a region is specified before running `deploy-server.sh`. ([PR #1386](https://github.com/vrtmrz/obsidian-livesync/pull/1386))
+
+### Improved
+
+- Fewer repeated writes during bursts of local file changes in Obsidian ([PR #1395](https://github.com/vrtmrz/obsidian-livesync/pull/1395), [#1380](https://github.com/vrtmrz/obsidian-livesync/issues/1380))
+    - When a group of changes cannot be queued, LiveSync reports it and later changes can still synchronise.
+    - Once file activity settles, restart Obsidian for its usual Vault scan, or run **Scan storage and database again** with advanced features enabled. If a rename was missed, check both filenames after scanning. The old name may reappear if its deletion could not be established.
+
+- Applying a new **Database suffix** restarts Obsidian before LiveSync opens the selected local database. ([PR #1395](https://github.com/vrtmrz/obsidian-livesync/pull/1395))
+
+### CLI
+
+- Resolve a conflict between a deletion and an edit. `info` marks the deletion and `resolve` accepts either revision. ([PR #1395](https://github.com/vrtmrz/obsidian-livesync/pull/1395))
+
+### Acknowledgements
+
+- Thank you, @caioniehues, for the Fly.io deployment fix.
+
+## 1.0.52
+
+22nd November, 2026
+
+There were a few hiccups with this release. On several occasions, I considered putting Hidden File Sync on hold again, but as the issues have become clearer, I think we have managed to get it into a presentable state for now.
+
+### Fixed
+
+- Automatic recovery of waiting files after an offline CouchDB start ([PR #1374](https://github.com/vrtmrz/obsidian-livesync/pull/1374), [#1224](https://github.com/vrtmrz/obsidian-livesync/issues/1224))
+    - After a confirmed connection failure at start-up, CouchDB LiveSync retries once when the device comes back online with the Vault in the foreground.
+    - A successful initial pull lets files marked **Waiting** retrieve their content and reach the Vault.
+
+- Separate appearance settings on devices using Hidden File Sync ([PR #1375](https://github.com/vrtmrz/obsidian-livesync/pull/1375), [#825](https://github.com/vrtmrz/obsidian-livesync/issues/825))
+    - A **Selective** `appearance.json` lets us use dark mode on one device and light mode on another while other hidden files synchronise.
+    - When both features are enabled, Customisation Sync handles **Selective** (the default) and **Flagged Selective** items, even if their saved file lists are empty or out of date.
+    - **Ignore** excludes the item from both features. **Automatic** follows Hidden File Sync's target and ignore patterns, with a Notice if those patterns exclude any of the item's files.
+    - With Customisation Sync disabled, Hidden File Sync selects files using its own patterns.
+
+### Improved
+
+- Resuming the intended sync mode after the first Fetch ([PR #1369](https://github.com/vrtmrz/obsidian-livesync/pull/1369), [#1367](https://github.com/vrtmrz/obsidian-livesync/issues/1367))
+    - When we add a device with a Setup URI, **Before restarting** tells us which automatic synchronisation options Fetch leaves disabled.
+    - After reviewing the Vault and any conflicts, restore the intended mode or triggers under **Sync Settings** → **Synchronization Method** for CouchDB or Object Storage.
+    - For P2P, verify a manual synchronisation before restoring automatic options.
+
+- Recovery from a CouchDB Fetch blocked by unsupported encryption ([PR #1370](https://github.com/vrtmrz/obsidian-livesync/pull/1370), [#1365](https://github.com/vrtmrz/obsidian-livesync/issues/1365))
+    - In Obsidian, select **View recovery steps** when Standard or Fast Fetch stops. The CLI gives the reason and steps in its regular error output.
+    - Please confirm that another device has a complete Vault, back up the Vaults and the remote database, and rebuild the remote from that device.
+    - Retry Fetch on the receiving device after Rebuild.
+
+- Clearer synchronisation status while waiting for files to appear ([PR #1374](https://github.com/vrtmrz/obsidian-livesync/pull/1374), [#1224](https://github.com/vrtmrz/obsidian-livesync/issues/1224))
+    - The status bar and editor overlay distinguish a connection yet to open (`⚓`), a closed session (`⏹`), and a completed finite transfer (`✅`).
+    - CouchDB and P2P count down to `(0)` as each direction catches up to the source's sequence at the start of the transfer.
+    - Files may still be written to the Vault after the transfer completes.
+    - On narrow panes, the editor overlay wraps between items.
+
+- Stability improvements for large-file synchronisation on devices with limited memory ([Commonlib 0.7.0 release notes](https://github.com/vrtmrz/livesync-commonlib/releases/tag/0.7.0))
+    - V3 Rabin-Karp reduces memory pressure when preparing large files for synchronisation on mobile and other memory-constrained devices.
+    - The splitter reads the file in blocks of up to 1 MiB as it produces Chunks.
+
+### Miscellaneous
+
+- Dependency updates for LiveSync Commonlib (`0.7.0`) and Octagonal Wheels (`0.1.57`)
+
+## 1.0.51
+
+18th November, 2026
+
+### Fixed
+
+- Files registered as **Ignore** or **Automatic** in **Customisation sync** no longer trigger new snapshots during configuration scans. (#1359)
+    - Existing snapshots are retained. Exclusions still rely on each item's recorded file list, and this fix does not repair empty or outdated lists.
+
+- **Hidden File Sync** now respects **Customisation sync** exclusions (**Ignore** and **Selective**) for registered paths containing uppercase letters. (#1359)
+    - When **Customisation sync** is enabled, the exclusion check compares both paths in lowercase, restoring case-insensitive matching.
+
+### Improved
+
+- We can see at a glance when automatic synchronisation is disabled, including while it remains suspended after Fetch or Rebuild. (#1361)
+    - A framed badge in the status bar and editor overlay displays the configured **LiveSync**, **Periodic**, **On events**, or manual-only mode alongside current transfer activity.
+    - Available for CouchDB and S3-compatible Object Storage remotes. Fetch and Rebuild retain their existing suspension behaviour.
+
+- We can mute recurring plug-in version Notices for individual devices from **Joined devices** using **Mute version notices**. (#1349, #1368)
+    - Choices are retained only for this Vault on this device and can be reversed with **Unmute version notices**, while synchronisation compatibility checks remain enabled. Removing a device record remains available under **… → Forget device record…**.
+
+#### Recovery work in progress
+
+- This plug-in can now reopen an unavailable local database before resuming synchronisation, after a read against the current connection fails, instead of requiring an immediate force-quit. (#1360)
+    - Local file dispatch is held while the connection is replaced; if reopening fails, this plug-in requests an Obsidian restart. This recovery path does not prevent platform disconnections or detect an adapter operation which never settles.
+    - Controlled Linux Obsidian recovery tests pass; natural background connection loss and recovery on a physical iPhone remain unverified.
+
+- Ordinary Vault files which could not be reflected are retained for recovery and review, rather than remaining silently unapplied until another scan. (#1224, #1360)
+    - Failures at known local database or remote content-read boundaries are eligible for one automatic retry after every required resource recovers. Failures without an established retry condition and items whose automatic allowance is exhausted remain available under **Hatch** → **Recovery and Repair** → **Review files which could not be reflected**.
+    - Native request failures preserve their origin without relying on message text, and reopening the same local database retains saved recovery items and consumed retry allowances.
+
+#### Developer tools
+
+- The Review Harness (enabled via **Power users → Enable Developers' Debug Tools**) adds individual database diagnostics: **Database connection-loss diagnostic**, **Database background-events diagnostic**, and **Database transaction-abort diagnostic**.
+    - These diagnostics use disposable database fixtures and record observations only; a run with no observed failure does not establish that recovery succeeded or attempt automatic product recovery.
+
+### CLI
+
+#### Fixed
+
+- CLI file lookups avoid full Vault scans when checking files which have not arrived locally or have already been deleted. (#1347)
+    - With Legacy file identity (`pathNormalizationVersion: 0`) and case-insensitive file-name handling, matching directory branches are listed directly instead of scanning unrelated Vault subtrees.
+
+### Docker
+
+#### Fixed
+
+- The Docker Compose sample can now re-run initialisation against an already configured CouchDB server and preserve authentication and CORS settings when the container is recreated. (#1356)
+    - The initialisation check authenticates with CouchDB, and a dedicated volume retains runtime configuration. Before recreating CouchDB on an existing stack, save and transfer its settings as described in [Data & Backup](docker/README.md#data--backup).
+
+### Miscellaneous
+
+- Updated dependencies (including `@vrtmrz/livesync-commonlib` 0.6.0).
+
+### Acknowledgements
+
+Thank you for your contributions!
+
+- @levity, for avoiding full Vault scans during case-insensitive CLI file lookups (#1347).
+
+## 1.0.50
+
+12th November, 2026
+
+### Fixed
+
+- File-name collision checks no longer rebuild the whole path map after content-only edits.
+
+#### P2P synchronisation
+
+- Later P2P changes can continue to reach following devices when an earlier change notification was ignored before the peer was accepted. (#1247)
+    - Change notifications no longer wait for a reply from the receiving device. A missed final notification still requires a later change or explicit synchronisation.
+
+### CLI
+
+#### Fixed
+
+- CLI daemon collision checks no longer enumerate every file and its metadata after each content edit. (#1346)
+    - The daemon maintains file names from filesystem observations and checks current directory names before accepting a path.
+
+- We can synchronise CLI Vaults whose root or parent directories have dot-prefixed names, including through symlinks that resolve to those locations. (#1340)
+    - Watch exclusions now apply within the selected Vault. Startup scans and live monitoring share the same exclusions, including PouchDB view indexes.
+    - Hidden entries, the configured database storage entries, and `.livesync/ignore` rules remain excluded.
+
+#### Added
+
+- We can include ordinary directories with database-like names by specifying `--include-db-like-dirs` on each invocation. The CLI's database storage entries, hidden entries, and user ignore rules remain excluded.
+
+## 1.0.49
+
+11th November, 2026
+
+### Changed
+
+#### Encryption
+
+- With E2EE enabled, CouchDB documents containing unencrypted file content are now rejected by default.
+    - To retain the previous behaviour for third-party integrations that intentionally write plaintext, expand **Advanced** in the E2EE dialogue and enable **Accept unencrypted content**. The setting is off by default.
+    - Enabling it allows anyone with write access to the remote database to supply plaintext file content. Content sent by this plug-in remains encrypted.
+    - The setting is included in exported settings Markdown, Setup URIs, and QR codes. Changing this setting alone does not require Fetch or Rebuild.
+
+### Miscellaneous
+
+- Updated dependencies.
+
+### Acknowledgements
+
+- @Hama1cco, for reporting plaintext content acceptance with E2EE enabled.
