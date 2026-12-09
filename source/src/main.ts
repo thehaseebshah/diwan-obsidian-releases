@@ -221,6 +221,25 @@ export default class ObsidianLiveSyncPlugin extends Plugin {
                 useSetupProtocolFeature(core, setupManager);
                 if (core.startupDatabaseOptions.cloudflareR2Only) {
                     registerDiwanSiteCommands(this);
+                    this.addCommand({
+                        id: "restore-obsidian-settings",
+                        name: "Restore Obsidian settings",
+                        checkCallback: (checking) => {
+                            if (!core.settings.isConfigured) return false;
+                            if (!checking) {
+                                void (async () => {
+                                    try {
+                                        const restored = await core.getAddOn<HiddenFileSync>(HiddenFileSync.name)
+                                            ?.restoreDiwanSettingsAfterFetch();
+                                        if (!restored) new Notice("No shared Obsidian settings are ready to restore.");
+                                    } catch (error) {
+                                        new Notice(error instanceof Error ? error.message : "Could not restore Obsidian settings.");
+                                    }
+                                })();
+                            }
+                            return true;
+                        },
+                    });
                     core.services.appLifecycle.onLoaded.addHandler(() => {
                         setupManager.registerDiwanPairing();
                         return Promise.resolve(true);
@@ -231,7 +250,7 @@ export default class ObsidianLiveSyncPlugin extends Plugin {
                 useSetupManagerHandlersFeature(core, setupManager);
                 useOfflineScanner(core);
                 useRedFlagFeatures(core, async () => {
-                    await core.getAddOn<HiddenFileSync>(HiddenFileSync.name)?.restoreDiwanSettingsAfterFetch();
+                    await core.getAddOn<HiddenFileSync>(HiddenFileSync.name)?.completeDiwanAccountDownload();
                 });
                 useRemoteStorageSize(core);
                 useInteractiveConflictResolutionFeature(

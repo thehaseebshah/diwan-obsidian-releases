@@ -1,7 +1,7 @@
 {
     "id": "diwan-livesync-r2",
     "name": "Diwan",
-    "version": "1.0.65",
+    "version": "1.0.66",
     "minAppVersion": "1.7.2",
     "description": "Synchronise your Obsidian vault through Cloudflare R2 with end-to-end encryption.",
     "author": "Diwan contributors",

@@ -74,10 +74,30 @@ try {
             const core = window.app.plugins.plugins[id].core;
             const hidden = core.addOns.find((x) => x.restoreDiwanSettingsAfterFetch);
             hidden.settings.syncInternalFiles = false;
+            // Reopening the database invalidates the previous processing caches.
+            hidden.processedCacheStoreReady = false;
+            hidden._fileInfoLastProcessed = undefined;
+            hidden._databaseInfoLastProcessed = undefined;
+            hidden._fileInfoLastKnown = undefined;
             const captured = [];
             hidden._log = (...args) => captured.push(String(args[0]));
             try {
-                await hidden.restoreDiwanSettingsAfterFetch();
+                const isDatabaseReady = hidden._isDatabaseReady;
+                hidden._isDatabaseReady = () => false;
+                try {
+                    await hidden.completeDiwanAccountDownload();
+                    if (hidden.settings.syncInternalFiles) throw new Error("Restore ran before the database was ready");
+                } finally {
+                    hidden._isDatabaseReady = isDatabaseReady;
+                }
+                const isMainReady = hidden._isMainReady;
+                hidden._isMainReady = () => true;
+                try {
+                    await hidden._everyBeforeReplicate(false);
+                } finally {
+                    hidden._isMainReady = isMainReady;
+                }
+                if (!hidden.settings.syncInternalFiles) throw new Error("Settings sync was not enabled after retry");
             } catch (error) {
                 throw new Error(String(error) + "\n" + captured.join("\n"));
             }

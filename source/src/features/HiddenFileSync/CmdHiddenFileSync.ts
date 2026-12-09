@@ -100,6 +100,7 @@ function getComparingMTime(
 }
 
 export class HiddenFileSync extends LiveSyncCommands {
+    private readonly pendingPortableRestoreKey = "diwan-pending-settings-restore";
     private readonly portablePluginsKey = "diwan-last-local-portable-plugins";
 
     isThisModuleEnabled() {
@@ -118,11 +119,22 @@ export class HiddenFileSync extends LiveSyncCommands {
         await this.services.setting.applyPartial({ syncInternalFiles: enabled }, true);
     }
 
-    /** Apply the remote profile only after the fresh vault has fetched its encrypted journals. */
-    async restoreDiwanSettingsAfterFetch(): Promise<void> {
-        if (!this.canSyncPortableSettings()) return;
+    async completeDiwanAccountDownload(): Promise<void> {
+        // Keep one retry for the next normal sync if the rebuilt database is still settling.
+        this.app.saveLocalStorage(this.pendingPortableRestoreKey, true);
+        await this.restoreDiwanSettingsAfterFetch();
+    }
+
+    /** Apply the remote profile only after the vault has fetched its encrypted journals. */
+    async restoreDiwanSettingsAfterFetch(): Promise<boolean> {
+        return await withLock("diwan-restore-obsidian-settings", () => this.restoreDiwanSettings());
+    }
+
+    private async restoreDiwanSettings(): Promise<boolean> {
+        if (!this.canSyncPortableSettings() || !this._isDatabaseReady()) return false;
+        await this.ensureProcessedCaches();
         const entries = (await this.getAllDatabaseFiles()).filter((entry) => !entry.deleted && !entry._deleted);
-        if (!entries.length) return;
+        if (!entries.length) return false;
         const previous = this.settings.syncInternalFiles;
         // The database reader also requires this flag to load internal file chunks.
         await this.services.setting.applyPartial({ syncInternalFiles: true }, false);
@@ -130,7 +142,7 @@ export class HiddenFileSync extends LiveSyncCommands {
             for (const entry of entries) {
                 const path = stripAllPrefixes(this.getPath(entry));
                 if (!(await this.extractInternalFileFromDatabase(path, false, undefined, false, false, false))) {
-                    throw new Error("Could not write an Obsidian settings file from the downloaded database.");
+                    throw new Error(`Could not restore ${path} from the downloaded vault.`);
                 }
             }
             await restoreDiwanPortablePlugins(
@@ -139,7 +151,9 @@ export class HiddenFileSync extends LiveSyncCommands {
             const local = await recordDiwanPortablePlugins(this.app.vault.adapter, this.getConfigDir(), undefined, false);
             this.app.saveLocalStorage(this.portablePluginsKey, local ?? null);
             await this.setDiwanSettingsSync(true);
+            this.app.saveLocalStorage(this.pendingPortableRestoreKey, null);
             this._log("Obsidian settings restored. Reopen Obsidian to apply them.", LOG_LEVEL_NOTICE);
+            return true;
         } catch (error) {
             await this.services.setting.applyPartial({ syncInternalFiles: previous }, false);
             throw error;
@@ -232,6 +246,17 @@ export class HiddenFileSync extends LiveSyncCommands {
         return true;
     }
     async _everyBeforeReplicate(showNotice: boolean) {
+        if (this.core.startupDatabaseOptions?.cloudflareR2Only && this.canSyncPortableSettings() &&
+            this._isMainReady() && this._isDatabaseReady() && this.app.loadLocalStorage(this.pendingPortableRestoreKey)) {
+            this.app.saveLocalStorage(this.pendingPortableRestoreKey, null);
+            try {
+                await this.restoreDiwanSettingsAfterFetch();
+            } catch (error) {
+                this._log("Could not restore Obsidian settings. You can retry with Restore Obsidian settings.", LOG_LEVEL_INFO);
+                this._log(error, LOG_LEVEL_VERBOSE);
+                return true;
+            }
+        }
         if (this.core.startupDatabaseOptions?.cloudflareR2Only && this.isThisModuleEnabled() && this._isDatabaseReady()) {
             try {
                 const prior: unknown = this.app.loadLocalStorage(this.portablePluginsKey);

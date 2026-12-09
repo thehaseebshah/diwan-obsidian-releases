@@ -312,9 +312,18 @@ describe("Red Flag Feature", () => {
                 availableRemoteTweaks({ ...TweakValuesShouldMatchedTemplate, handleFilenameCaseSensitive: true })
             );
             await markAccountDownload(host as any);
-            const restoreSettings = vi.fn(async () => undefined);
-            const handler = createFetchAllFlagHandler(host as any, createLoggerMock(), restoreSettings);
+            const restoreSettings = vi.fn(async () => ({
+                fetchFlagExists: host.mocks.storageAccess.files.has(FlagFilesHumanReadable.FETCH_ALL),
+                fileWatchingSuspended: host.mocks.setting.currentSettings().suspendFileWatching,
+            }));
+            const handler = createFetchAllFlagHandler(host as any, createLoggerMock(), async () => {
+                await restoreSettings();
+            });
             expect(await handler.handle()).toBe(true);
+            await expect(restoreSettings.mock.results[0].value).resolves.toEqual({
+                fetchFlagExists: false,
+                fileWatchingSuspended: false,
+            });
             expect(host.mocks.rebuilder.$fetchLocal).toHaveBeenCalledWith(false, true);
             expect(restoreSettings).toHaveBeenCalledOnce();
             expect(host.mocks.rebuilder.$fetchLocal.mock.invocationCallOrder[0]).toBeLessThan(

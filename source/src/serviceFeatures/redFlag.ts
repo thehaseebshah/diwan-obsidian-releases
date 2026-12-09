@@ -155,15 +155,11 @@ export function createFetchAllFlagHandler(
             if (!(await adjustSettingToRemote(host, log, current, "fetch", false))) {
                 return await cancelScheduledInitialisation(host, cleanupFlag);
             }
-            return await processVaultInitialisation(
+            const downloaded = await processVaultInitialisation(
                 host,
                 log,
                 async () => {
                     await host.serviceModules.rebuilder.$fetchLocal(false, true);
-                    await restoreAccountSettings?.().catch((error: unknown) => {
-                        log("Obsidian settings could not be fully restored. See the sync log for details.", LOG_LEVEL_NOTICE);
-                        log(error, LOG_LEVEL_VERBOSE);
-                    });
                     await host.services.setting.applyPartial({
                         periodicReplication: true,
                         syncOnSave: true,
@@ -175,6 +171,13 @@ export function createFetchAllFlagHandler(
                 },
                 "resume-on-success"
             );
+            if (downloaded) {
+                await restoreAccountSettings?.().catch((error: unknown) => {
+                    log("Diwan will retry the Obsidian settings restore on the next sync.", LOG_LEVEL_INFO);
+                    log(error, LOG_LEVEL_VERBOSE);
+                });
+            }
+            return downloaded;
         }
 
         // Ask user for use Fast Setup
