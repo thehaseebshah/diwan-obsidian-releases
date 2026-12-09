@@ -82,6 +82,8 @@ import type {
 import { createExtraMenuSettingSpecGroup, createGeneralSettingSpecGroups } from "./GeneralSettingSpecs.ts";
 import { VIEW_TYPE_LOG } from "@/modules/features/Log/viewType.ts";
 import { SetupManager } from "@/modules/features/SetupManager.ts";
+import { OPEN_JOINED_DEVICES } from "@/serviceFeatures/joinedDevices/command";
+import { paneFilePathFilters } from "./PaneSelector.ts";
 import { isP2PMainRemote } from "@/common/core/settings/remoteConfiguration.ts";
 import { withOwnedRemoteResource } from "@/common/core/replication/ownedRemoteResource.ts";
 import {
@@ -1057,6 +1059,11 @@ export class ObsidianLiveSyncSettingTab extends PluginSettingTab {
                           desc: "Scan the code from the device you want to add.",
                           action: () => this.requestShowSetupQRCode(),
                       },
+                      {
+                          name: "Sync options",
+                          desc: "Choose what syncs, review devices, or check the connection.",
+                          action: () => this.showSyncDetails(true),
+                      },
                   ]
                 : [
                       {
@@ -1075,10 +1082,29 @@ export class ObsidianLiveSyncSettingTab extends PluginSettingTab {
                           action: () => this.requestOpenSetupURI(),
                       },
                   ]),
+        ];
+    }
+
+    private diwanConnectionActions(): SettingDefinitionAction[] {
+        return [
             {
-                name: "Advanced settings",
-                desc: "Change what syncs, review recovery options, or troubleshoot a connection.",
-                action: () => this.showSyncDetails(true),
+                name: "Review devices",
+                desc: "See devices using this R2 connection.",
+                action: () => fireAndForget(async () => {
+                    const result = await this.services.UI.commands.invoke(OPEN_JOINED_DEVICES, undefined);
+                    if (result.status === "unavailable" || result.value === "unavailable") {
+                        new Notice("Device records are available after Diwan connects to R2.");
+                    }
+                }),
+            },
+            {
+                name: "Check R2 connection",
+                action: () => fireAndForget(() => this.testConnection()),
+            },
+            {
+                name: "Use a recovery link",
+                desc: "Reconnect this device with an existing encrypted link.",
+                action: () => this.requestOpenSetupURI(),
             },
         ];
     }
@@ -1111,7 +1137,31 @@ export class ObsidianLiveSyncSettingTab extends PluginSettingTab {
         if (!this.supportsDeclarativeSettings()) {
             return [];
         }
-        if (this.showsR2Dashboard && !this.showDetailedSettings) {
+        if (this.showsR2Dashboard) {
+            if (this.showDetailedSettings) {
+                return [
+                    this.backToSyncDashboard,
+                    {
+                        type: "group",
+                        heading: "Sync options",
+                        items: [
+                            {
+                                type: "page",
+                                name: "File filters",
+                                page: () => this.createCustomSettingPage({
+                                    id: "diwan-file-filters",
+                                    name: () => "File filters",
+                                    icon: "",
+                                    order: 0,
+                                    content: "custom",
+                                    legacy: paneFilePathFilters,
+                                }),
+                            },
+                            ...this.diwanConnectionActions(),
+                        ],
+                    },
+                ];
+            }
             return [
                 { type: "group", heading: "Cloudflare sync", items: this.dashboardActions() },
                 ...(this.plugin.recentFiles ? [{
@@ -1120,7 +1170,6 @@ export class ObsidianLiveSyncSettingTab extends PluginSettingTab {
                 }] : []),
             ];
         }
-        const back = this.showsR2Dashboard ? [this.backToSyncDashboard] : [];
         const catalogue = createSettingsPageCatalogue();
         const getPage = (id: string): SettingDefinitionPage => {
             const entry = catalogue.find((candidate) => candidate.id === id);
@@ -1162,7 +1211,6 @@ export class ObsidianLiveSyncSettingTab extends PluginSettingTab {
         const pendingInitialisation = this.createRebuildRequiredAction();
         if (this.isLiveSyncConfigured()) {
             return [
-                ...back,
                 pendingInitialisation,
                 synchronisation,
                 generalSettings,
@@ -1171,7 +1219,7 @@ export class ObsidianLiveSyncSettingTab extends PluginSettingTab {
                 ...laterGroups,
             ];
         }
-        return [...back, pendingInitialisation, quickSetup, synchronisation, generalSettings, setupOtherDevices, ...laterGroups];
+        return [pendingInitialisation, quickSetup, synchronisation, generalSettings, setupOtherDevices, ...laterGroups];
     }
 
     private beginRenderScope(refresh: () => void): Component {
@@ -1410,6 +1458,11 @@ export class ObsidianLiveSyncSettingTab extends PluginSettingTab {
                 return;
             }
             this.renderDashboardActions(containerEl, [this.backToSyncDashboard]);
+            new Setting(containerEl).setName("Sync options").setHeading();
+            this.renderDashboardActions(containerEl, this.diwanConnectionActions());
+            new Setting(containerEl).setName("File filters").setHeading();
+            paneFilePathFilters.call(this, containerEl);
+            return;
         }
 
         setStyle(containerEl, "menu-setting-poweruser", () => this.isConfiguredAs("usePowerUserMode", true));

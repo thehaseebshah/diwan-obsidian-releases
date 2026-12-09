@@ -40,38 +40,43 @@ function mountMultipleRegExpControl<D extends "|[]|" | ",">(
     owner.lifetimeComponent.register(() => void unmount(control));
 }
 
+/** File path filters shared by Diwan and the original selector. */
+export function paneFilePathFilters(this: ObsidianLiveSyncSettingTab, paneEl: HTMLElement): void {
+    const syncFilesSetting = new Setting(paneEl)
+        .setName($msg("Synchronising files"))
+        .setDesc(
+            $msg(
+                "(RegExp) Limit normal files to matching paths. Leave empty to allow all normal file paths. Hidden File Sync uses its own target patterns."
+            )
+        );
+    mountMultipleRegExpControl(
+        this,
+        syncFilesSetting.controlEl,
+        this.editingSettings.syncOnlyRegEx,
+        "|[]|",
+        (value) => {
+            this.editingSettings.syncOnlyRegEx = value;
+        }
+    );
+
+    const nonSyncFilesSetting = new Setting(paneEl)
+        .setName($msg("Non-Synchronising files"))
+        .setDesc($msg("(RegExp) Skip changes to matching normal and hidden files, locally and remotely."));
+
+    mountMultipleRegExpControl(
+        this,
+        nonSyncFilesSetting.controlEl,
+        this.editingSettings.syncIgnoreRegEx,
+        "|[]|",
+        (value) => {
+            this.editingSettings.syncIgnoreRegEx = value;
+        }
+    );
+}
+
 export function paneSelector(this: ObsidianLiveSyncSettingTab, paneEl: HTMLElement, { addPanel }: PageFunctions): void {
     void addPanel(paneEl, $msg("Normal Files")).then((paneEl) => {
-        const syncFilesSetting = new Setting(paneEl)
-            .setName($msg("Synchronising files"))
-            .setDesc(
-                $msg(
-                    "(RegExp) Limit normal files to matching paths. Leave empty to allow all normal file paths. Hidden File Sync uses its own target patterns."
-                )
-            );
-        mountMultipleRegExpControl(
-            this,
-            syncFilesSetting.controlEl,
-            this.editingSettings.syncOnlyRegEx,
-            "|[]|",
-            (value) => {
-                this.editingSettings.syncOnlyRegEx = value;
-            }
-        );
-
-        const nonSyncFilesSetting = new Setting(paneEl)
-            .setName($msg("Non-Synchronising files"))
-            .setDesc($msg("(RegExp) Skip changes to matching normal and hidden files, locally and remotely."));
-
-        mountMultipleRegExpControl(
-            this,
-            nonSyncFilesSetting.controlEl,
-            this.editingSettings.syncIgnoreRegEx,
-            "|[]|",
-            (value) => {
-                this.editingSettings.syncIgnoreRegEx = value;
-            }
-        );
+        paneFilePathFilters.call(this, paneEl);
         new Setting(paneEl).autoWireNumeric("syncMaxSizeInMB", { clampMin: 0 });
 
         new Setting(paneEl).autoWireToggle("useIgnoreFiles");

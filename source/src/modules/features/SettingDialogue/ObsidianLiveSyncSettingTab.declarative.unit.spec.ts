@@ -217,7 +217,7 @@ beforeEach(() => {
 });
 
 describe("ObsidianLiveSyncSettingTab native page lifecycle", () => {
-    it("offers browser pairing first and keeps detailed settings one step away", () => {
+    it("leads with pairing and setup actions on an unconfigured R2 device", () => {
         const tab = createSettingsTab({ cloudflareR2Only: true });
         tab.editingSettings.isConfigured = false;
         const definitions = tab.getSettingDefinitions();
@@ -229,11 +229,8 @@ describe("ObsidianLiveSyncSettingTab native page lifecycle", () => {
             "Sign in with GitHub",
             "Set up Cloudflare R2",
             "Use a setup link",
-            "Advanced settings",
         ]);
 
-        actions?.[3]?.action(createElement(), 3);
-        expect(tab.getSettingDefinitions().find(isAction)?.name).toBe("Back to sync overview");
     });
 
     it("shows the R2 device actions and disables manual sync while paused", () => {
@@ -247,6 +244,25 @@ describe("ObsidianLiveSyncSettingTab native page lifecycle", () => {
         expect(actions?.[0]).toMatchObject({ name: "Sync now", disabled: true });
         expect(actions?.map((action) => action.name)).toContain("Resume sync");
         expect(actions?.map((action) => action.name)).toContain("Create recovery link");
+    });
+
+    it("shows only R2 options when the vault is configured, even with legacy advanced mode enabled", () => {
+        const tab = createSettingsTab({ cloudflareR2Only: true });
+        tab.editingSettings.isConfigured = true;
+        Object.assign(tab.core.settings, {
+            remoteType: REMOTE_MINIO,
+            endpoint: `https://${"a".repeat(32)}.r2.cloudflarestorage.com`,
+        });
+        const action = tab.getSettingDefinitions().find(isGroup)?.items?.filter(isAction)
+            .find(({ name }) => name === "Sync options");
+        expect(action).toBeDefined();
+        action!.action(createElement(), 0);
+        const definitions = tab.getSettingDefinitions();
+        expect(definitions.find(isAction)?.name).toBe("Back to sync overview");
+        expect(definitions.filter(isGroup).map(({ heading }) => heading)).toEqual(["Sync options"]);
+        expect(definitions.find(isGroup)?.items?.map(itemLabel)).toEqual([
+            "File filters", "Review devices", "Check R2 connection", "Use a recovery link",
+        ]);
     });
 
     it.each([
