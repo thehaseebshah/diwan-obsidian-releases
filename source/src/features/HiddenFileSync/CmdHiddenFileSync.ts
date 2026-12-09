@@ -1,4 +1,4 @@
-import { type ListedFiles } from "@/deps.ts";
+import { requireApiVersion, type ListedFiles } from "@/deps.ts";
 import {
     type LoadedEntry,
     type FilePathWithPrefix,
@@ -60,6 +60,12 @@ import type { OptionalSyncFeatureMode } from "@/features/optionalSyncFeatures.ts
 import { getObsidianCommunityPluginManager } from "@/features/HiddenFileCommon/obsidianCommunityPlugins.ts";
 import { isCaseInsensitiveSelection, selectCustomisationOwner } from "@/features/HiddenFileCommon/optionalFileSyncSelection.ts";
 import { $msg } from "@/common/translation";
+import { isCloudflareR2Remote } from "@/common/core/settings/cloudflareR2";
+import {
+    isDiwanPortablePath,
+    recordDiwanPortablePlugins,
+    restoreDiwanPortablePlugins,
+} from "./diwanPortableSettings.ts";
 type SyncDirection = "push" | "pull" | "safe" | "pullForce" | "pushForce";
 
 type HiddenFileInitialisationProgress = {
@@ -94,8 +100,50 @@ function getComparingMTime(
 }
 
 export class HiddenFileSync extends LiveSyncCommands {
+    private readonly portablePluginsKey = "diwan-last-local-portable-plugins";
+
     isThisModuleEnabled() {
-        return this.core.settings.syncInternalFiles;
+        if (!this.core.startupDatabaseOptions?.cloudflareR2Only) return this.settings.syncInternalFiles;
+        return this.canSyncPortableSettings() && this.settings.syncInternalFiles;
+    }
+
+    private canSyncPortableSettings(): boolean {
+        return this.settings.isConfigured === true && this.settings.encrypt === true && isCloudflareR2Remote(this.settings);
+    }
+
+    async setDiwanSettingsSync(enabled: boolean): Promise<void> {
+        if (enabled && !this.canSyncPortableSettings()) {
+            throw new Error("Connect an encrypted R2 vault before enabling Obsidian settings sync.");
+        }
+        await this.services.setting.applyPartial({ syncInternalFiles: enabled }, true);
+    }
+
+    /** Apply the remote profile only after the fresh vault has fetched its encrypted journals. */
+    async restoreDiwanSettingsAfterFetch(): Promise<void> {
+        if (!this.canSyncPortableSettings()) return;
+        const entries = (await this.getAllDatabaseFiles()).filter((entry) => !entry.deleted && !entry._deleted);
+        if (!entries.length) return;
+        const previous = this.settings.syncInternalFiles;
+        // The database reader also requires this flag to load internal file chunks.
+        await this.services.setting.applyPartial({ syncInternalFiles: true }, false);
+        try {
+            for (const entry of entries) {
+                const path = stripAllPrefixes(this.getPath(entry));
+                if (!(await this.extractInternalFileFromDatabase(path, false, undefined, false, false, false))) {
+                    throw new Error("Could not write an Obsidian settings file from the downloaded database.");
+                }
+            }
+            await restoreDiwanPortablePlugins(
+                this.app.vault.adapter, this.getConfigDir(), this.services.API.isMobile(), requireApiVersion
+            );
+            const local = await recordDiwanPortablePlugins(this.app.vault.adapter, this.getConfigDir(), undefined, false);
+            this.app.saveLocalStorage(this.portablePluginsKey, local ?? null);
+            await this.setDiwanSettingsSync(true);
+            this._log("Obsidian settings restored. Reopen Obsidian to apply them.", LOG_LEVEL_NOTICE);
+        } catch (error) {
+            await this.services.setting.applyPartial({ syncInternalFiles: previous }, false);
+            throw error;
+        }
     }
 
     periodicInternalFileScanProcessor: PeriodicProcessor = new PeriodicProcessor(
@@ -184,6 +232,20 @@ export class HiddenFileSync extends LiveSyncCommands {
         return true;
     }
     async _everyBeforeReplicate(showNotice: boolean) {
+        if (this.core.startupDatabaseOptions?.cloudflareR2Only && this.isThisModuleEnabled() && this._isDatabaseReady()) {
+            try {
+                const prior: unknown = this.app.loadLocalStorage(this.portablePluginsKey);
+                const current = await recordDiwanPortablePlugins(
+                    this.app.vault.adapter, this.getConfigDir(), typeof prior === "string" ? prior : undefined
+                );
+                if (current !== prior) this.app.saveLocalStorage(this.portablePluginsKey, current ?? null);
+                await this.scanAllStorageChanges(false);
+            } catch (error) {
+                this._log("Could not scan Obsidian settings for sync.", LOG_LEVEL_INFO);
+                this._log(error, LOG_LEVEL_VERBOSE);
+            }
+            return true;
+        }
         if (
             this.isThisModuleEnabled() &&
             this._isDatabaseReady() &&
@@ -1169,7 +1231,9 @@ Offline Changed files: ${processFiles.length}`;
      * are still traversed to reach Automatic items and nested files inside them.
      */
     async isTargetFolder(path: FilePath): Promise<boolean> {
-        const result = this.isTargetFileInPatterns(path) && this.isHiddenFileSyncHandlingPath(path);
+        const result = this.core.startupDatabaseOptions?.cloudflareR2Only
+            ? isDiwanPortablePath(path, this.getConfigDir(), true)
+            : this.isTargetFileInPatterns(path) && this.isHiddenFileSyncHandlingPath(path);
         if (!result) {
             return false;
         }
@@ -1178,6 +1242,7 @@ Offline Changed files: ${processFiles.length}`;
     }
 
     private isSelectedHiddenPath(path: FilePath): boolean {
+        if (this.core.startupDatabaseOptions?.cloudflareR2Only) return isDiwanPortablePath(path, this.getConfigDir());
         return (
             this.isTargetFileInPatterns(path) &&
             this.isNotIgnoredByCustomisationSync(path) &&

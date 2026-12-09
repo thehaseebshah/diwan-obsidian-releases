@@ -167,6 +167,12 @@ export default class ObsidianLiveSyncPlugin extends Plugin {
         await this.core.services.setting.saveSettingData();
     }
 
+    async setDiwanSettingsSync(enabled: boolean): Promise<void> {
+        const sync = this.core.getAddOn<HiddenFileSync>(HiddenFileSync.name);
+        if (!sync) throw new Error("Obsidian settings sync is unavailable.");
+        await sync.setDiwanSettingsSync(enabled);
+    }
+
     constructor(app: App, manifest: PluginManifest) {
         super(app, manifest);
         // Maybe no more need to setNoticeClass, but for safety, set it in the constructor of the main plugin class.
@@ -224,7 +230,9 @@ export default class ObsidianLiveSyncPlugin extends Plugin {
                 useSetupURIFeature(core);
                 useSetupManagerHandlersFeature(core, setupManager);
                 useOfflineScanner(core);
-                useRedFlagFeatures(core);
+                useRedFlagFeatures(core, async () => {
+                    await core.getAddOn<HiddenFileSync>(HiddenFileSync.name)?.restoreDiwanSettingsAfterFetch();
+                });
                 useRemoteStorageSize(core);
                 useInteractiveConflictResolutionFeature(
                     core,

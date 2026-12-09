@@ -130,7 +130,8 @@ export function createFetchAllFlagHandler(
         | "database",
         "storageAccess" | "rebuilder" | "fileHandler"
     >,
-    log: LogFunction
+    log: LogFunction,
+    restoreAccountSettings?: () => Promise<void>
 ): FlagFileHandler {
     // Check if fetch all flag is active
     const isFlagActive = async () =>
@@ -159,6 +160,10 @@ export function createFetchAllFlagHandler(
                 log,
                 async () => {
                     await host.serviceModules.rebuilder.$fetchLocal(false, true);
+                    await restoreAccountSettings?.().catch((error: unknown) => {
+                        log("Obsidian settings could not be fully restored. See the sync log for details.", LOG_LEVEL_NOTICE);
+                        log(error, LOG_LEVEL_VERBOSE);
+                    });
                     await host.services.setting.applyPartial({
                         periodicReplication: true,
                         syncOnSave: true,
@@ -617,10 +622,11 @@ export function useRedFlagFeatures(
         | "keyValueDB"
         | "database",
         "storageAccess" | "rebuilder" | "fileHandler"
-    >
+    >,
+    restoreAccountSettings?: () => Promise<void>
 ) {
     const log = createInstanceLogFunction("SF:RedFlag", host.services.API);
-    const handlerFetch = createFetchAllFlagHandler(host, log);
+    const handlerFetch = createFetchAllFlagHandler(host, log, restoreAccountSettings);
     const handlerRebuild = createRebuildFlagHandler(host, log);
     const handlerSuspend = createSuspendFlagHandler(host, log);
     host.services.appLifecycle.onLayoutReady.addHandler(flagHandlerToEventHandler(handlerFetch), handlerFetch.priority);

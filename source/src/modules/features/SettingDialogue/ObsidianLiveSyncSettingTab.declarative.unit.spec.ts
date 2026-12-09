@@ -261,7 +261,7 @@ describe("ObsidianLiveSyncSettingTab native page lifecycle", () => {
         expect(definitions.find(isAction)?.name).toBe("Back to sync overview");
         expect(definitions.filter(isGroup).map(({ heading }) => heading)).toEqual(["Sync options"]);
         expect(definitions.find(isGroup)?.items?.map(itemLabel)).toEqual([
-            "File filters", "Review devices", "Check R2 connection", "Use a recovery link",
+            "File filters", "Review devices", "Check R2 connection", "Use a recovery link", "Sync Obsidian settings",
         ]);
     });
 

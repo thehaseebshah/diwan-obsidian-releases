@@ -1125,6 +1125,19 @@ export class ObsidianLiveSyncSettingTab extends PluginSettingTab {
         });
     }
 
+    private diwanSettingsSyncToggle(setting: import("obsidian").Setting) {
+        setting.addToggle((toggle) => toggle.setValue(this.core.settings.syncInternalFiles).onChange((enabled) => {
+            fireAndForget(async () => {
+                try {
+                    await this.plugin.setDiwanSettingsSync(enabled);
+                } catch {
+                    toggle.setValue(this.core.settings.syncInternalFiles);
+                    new Notice("Could not change Obsidian settings sync.");
+                }
+            });
+        }));
+    }
+
     private recentFilesToggle(setting: import("obsidian").Setting) {
         const feature = this.plugin.recentFiles;
         if (!feature) return;
@@ -1158,6 +1171,11 @@ export class ObsidianLiveSyncSettingTab extends PluginSettingTab {
                                 }),
                             },
                             ...this.diwanConnectionActions(),
+                            {
+                                name: "Sync Obsidian settings",
+                                desc: "Sync themes, hotkeys, and compatible plug-ins with your vault.",
+                                render: (setting) => this.diwanSettingsSyncToggle(setting),
+                            },
                         ],
                     },
                 ];
@@ -1460,6 +1478,9 @@ export class ObsidianLiveSyncSettingTab extends PluginSettingTab {
             this.renderDashboardActions(containerEl, [this.backToSyncDashboard]);
             new Setting(containerEl).setName("Sync options").setHeading();
             this.renderDashboardActions(containerEl, this.diwanConnectionActions());
+            this.diwanSettingsSyncToggle(new NativeSetting(containerEl)
+                .setName("Sync Obsidian settings")
+                .setDesc("Sync themes, hotkeys, and compatible plug-ins with your vault."));
             new Setting(containerEl).setName("File filters").setHeading();
             paneFilePathFilters.call(this, containerEl);
             return;
